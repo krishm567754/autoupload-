@@ -1,0 +1,33 @@
+name: Automated Castrol Sales Data Sync
+
+on:
+  repository_dispatch:
+    types: [tally_sync_trigger] # Yeh trigger code aapki PHP file se match karta hai
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code Repository
+        uses: actions/checkout@v3
+
+      - name: Initialize Python Environment
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: |
+          pip install selenium pandas openpyxl requests
+
+      - name: Execute Castrol Sync Automation Script
+        run: |
+          python castrol_sync.py  # Agar aapki script ka naam kuch aur hai toh yahan badal dein
+
+      - name: Commit Updated Sheets to Host
+        run: |
+          git config --global user.name "Shri Laxmi Automation"
+          git config --global user.email "automation@shrilaxmi.com"
+          git add sales_data.xlsx monthly_data/ dashboard_data.json processed_cache.json
+          git diff-index --quiet HEAD || git commit -m "Auto-updated performance sheets from Tally Engine [Skip CI]"
+          git push

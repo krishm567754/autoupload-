@@ -2,7 +2,7 @@ name: Automated Castrol Sales Data Sync
 
 on:
   repository_dispatch:
-    types: [tally_sync_trigger] # Yeh trigger code aapki PHP file se match karta hai
+    types: [tally_sync_trigger] # Yeh trigger code aapki proxy PHP file se directly linked hai
 
 jobs:
   sync:
@@ -22,7 +22,7 @@ jobs:
 
       - name: Execute Castrol Sync Automation Script
         run: |
-          python castrol_sync.py  # Agar aapki script ka naam kuch aur hai toh yahan badal dein
+          python script.py  # EXACT FIX: Yahan castrol_sync.py ki jagah script.py kar diya hai
 
       - name: Commit Updated Sheets to Host
         run: |

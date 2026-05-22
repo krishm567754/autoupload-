@@ -1,33 +1,108 @@
-name: Automated Castrol Sales Data Sync
+name: Castrol Auto Sync
 
 on:
+  workflow_dispatch: 
+
+  # ✅ Added repository_dispatch trigger link for dashboard proxy
   repository_dispatch:
-    types: [tally_sync_trigger] # Yeh trigger code aapki proxy PHP file se directly linked hai
+    types: [tally_sync_trigger]
+
+  schedule:
+    # 🕒 Wakes up at 5:30 PM, 6:30 PM, 7:30 PM, 8:30 PM, 9:30 PM, 10:30 PM IST (11:30 to 16:30 UTC)
+    - cron: '30 11-16 * * *'
 
 jobs:
-  sync:
+  run-automation:
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Code Repository
-        uses: actions/checkout@v3
 
-      - name: Initialize Python Environment
-        uses: actions/setup-python@v4
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # ✅ SMART DATE CHECKER (100% Reliable IST Logic)
+      - name: Smart Date Checker
+        run: |
+          export TZ="Asia/Kolkata"
+          CURRENT_HOUR=$(date +%H)
+          CURRENT_DAY_OF_WEEK=$(date +%u)
+          TOMORROW=$(date -d tomorrow +%d)
+
+          echo "Current IST Hour: $CURRENT_HOUR"
+          echo "Tomorrow's Date: $TOMORROW"
+          echo "Day of Week (6 = Saturday): $CURRENT_DAY_OF_WEEK"
+
+          # 1. If triggered manually by you OR via dashboard link dispatch, ALWAYS run
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ] || [ "${{ github.event_name }}" == "repository_dispatch" ]; then
+            echo "Manual or Dashboard Dispatch detected. Proceeding!"
+            echo "SKIP_RUN=false" >> $GITHUB_ENV
+            exit 0
+          fi
+
+          # 2. Daily 8:30 PM IST Run (Hour 20)
+          if [ "$CURRENT_HOUR" == "20" ]; then
+            echo "Matched Daily 8 PM schedule. Proceeding!"
+            echo "SKIP_RUN=false" >> $GITHUB_ENV
+            exit 0
+          fi
+
+          # 3. Saturday Hourly Run (5 PM to 10 PM)
+          if [ "$CURRENT_DAY_OF_WEEK" == "6" ]; then
+            echo "Today is Saturday. Hourly run proceeding!"
+            echo "SKIP_RUN=false" >> $GITHUB_ENV
+            exit 0
+          fi
+
+          # 4. Last Day of the Month Hourly Run (If tomorrow is the 1st)
+          if [ "$TOMORROW" == "01" ]; then
+            echo "Today is the last day of the month. Hourly run proceeding!"
+            echo "SKIP_RUN=false" >> $GITHUB_ENV
+            exit 0
+          fi
+
+          # 5. If none of the above match, INSTANTLY SKIP.
+          echo "SKIP_RUN=true" >> $GITHUB_ENV
+          echo "⏭️ Skipping: Not Saturday, not the last day of the month, and not 8 PM."
+
+      # 🚀 THE FIX: Install official Google Chrome directly, completely avoiding the broken Snap store!
+      - name: Install Google Chrome
+        if: env.SKIP_RUN == 'false'
+        run: |
+          wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt install ./google-chrome-stable_current_amd64.deb -y
+
+      - name: Set up Python
+        if: env.SKIP_RUN == 'false'
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.12'
 
       - name: Install Dependencies
+        if: env.SKIP_RUN == 'false'
         run: |
-          pip install selenium pandas openpyxl requests
+          python -m pip install --upgrade pip
+          pip install selenium webdriver-manager pandas openpyxl requests
 
-      - name: Execute Castrol Sync Automation Script
-        run: |
-          python script.py  # EXACT FIX: Yahan castrol_sync.py ki jagah script.py kar diya hai
+      - name: Run Automation Script
+        if: env.SKIP_RUN == 'false'
+        env:
+          SITE_USERNAME: ${{ secrets.SITE_USERNAME }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: python script.py
 
-      - name: Commit Updated Sheets to Host
+      # ✅ Added Git Commit and Push sequence to sync updated sheets with your server repository
+      - name: Commit & Push Updated Sheets
+        if: env.SKIP_RUN == 'false'
         run: |
           git config --global user.name "Shri Laxmi Automation"
           git config --global user.email "automation@shrilaxmi.com"
           git add sales_data.xlsx monthly_data/ dashboard_data.json processed_cache.json
-          git diff-index --quiet HEAD || git commit -m "Auto-updated performance sheets from Tally Engine [Skip CI]"
+          git diff-index --quiet HEAD || git commit -m "Auto-updated performance sheets via Tally Engine [Skip CI]"
           git push
+
+      # Debug if something fails
+      - name: Upload Debug Files
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-files
+          path: /tmp
